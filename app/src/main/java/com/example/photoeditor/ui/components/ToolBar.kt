@@ -135,10 +135,7 @@ private fun BottomBarItem(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .clip(RoundedCornerShape(12.dp))
-            .clickable(
-                enabled = enabled,
-                role = Role.Tab,
-            ) { onClick() }
+            .clickable(enabled = enabled) { onClick() }
             .padding(horizontal = 6.dp, vertical = 4.dp)
             .widthIn(min = 36.dp)
     ) {
