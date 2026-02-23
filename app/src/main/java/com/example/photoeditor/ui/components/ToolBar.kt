@@ -42,10 +42,12 @@ fun EditorBottomBar(
     currentTool: EditorTool,
     canUndo: Boolean,
     canRedo: Boolean,
+    hasImage: Boolean,
     onToolSelected: (EditorTool) -> Unit,
     onUndo: () -> Unit,
     onRedo: () -> Unit,
     onSave: () -> Unit,
+    onShare: () -> Unit,
     onPickImage: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -110,7 +112,17 @@ fun EditorBottomBar(
                     icon = Icons.Filled.SaveAlt,
                     label = "Save",
                     selected = false,
+                    enabled = hasImage,
                     onClick = onSave
+                )
+
+                // Share
+                BottomBarItem(
+                    icon = Icons.Filled.Share,
+                    label = "Share",
+                    selected = false,
+                    enabled = hasImage,
+                    onClick = onShare
                 )
             }
         }

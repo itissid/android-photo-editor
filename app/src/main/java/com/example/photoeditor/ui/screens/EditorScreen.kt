@@ -1,5 +1,7 @@
 package com.example.photoeditor.ui.screens
 
+import android.graphics.Bitmap
+import android.net.Uri
 import androidx.compose.animation.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -27,6 +29,8 @@ import kotlinx.coroutines.launch
 fun EditorScreen(
     viewModel: PhotoEditorViewModel,
     onPickImage: () -> Unit,
+    onSaveAs: ((Uri?) -> Unit) -> Unit,
+    onShare: (Bitmap) -> Unit,
     onBack: () -> Unit
 ) {
     val editorState by viewModel.state.collectAsState()
@@ -135,9 +139,6 @@ fun EditorScreen(
                                     pendingCrop?.let { crop ->
                                         viewModel.applyCrop(crop, context)
                                         pendingCrop = null
-                                        scope.launch {
-                                            snackbarHostState.showSnackbar("Crop applied")
-                                        }
                                     }
                                 },
                                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
@@ -183,9 +184,6 @@ fun EditorScreen(
                         },
                         onCloneSourceSet = { offset ->
                             viewModel.setCloneSource(offset)
-                            scope.launch {
-                                snackbarHostState.showSnackbar("Clone source set. Now paint to clone.")
-                            }
                         },
                         onCloneDraw = { path, sourceOffset ->
                             viewModel.addClonePath(path, sourceOffset)
@@ -283,6 +281,7 @@ fun EditorScreen(
                 currentTool = editorState.currentTool,
                 canUndo = editorState.undoStack.isNotEmpty(),
                 canRedo = editorState.redoStack.isNotEmpty(),
+                hasImage = bitmap != null,
                 onToolSelected = { tool ->
                     pendingCrop = null
                     viewModel.selectTool(
@@ -291,33 +290,35 @@ fun EditorScreen(
                 },
                 onUndo = {
                     viewModel.undo()
-                    scope.launch {
-                        snackbarHostState.showSnackbar("Undone")
-                    }
                 },
                 onRedo = {
                     viewModel.redo()
-                    scope.launch {
-                        snackbarHostState.showSnackbar("Redone")
-                    }
                 },
                 onSave = {
-                    if (bitmap != null) {
-                        val saved = viewModel.saveImage(
-                            context,
-                            canvasSize.width,
-                            canvasSize.height
-                        )
-                        scope.launch {
-                            snackbarHostState.showSnackbar(
-                                if (saved) "Saved to Pictures/PhotoEditor"
-                                else "Save failed. Check storage permissions."
+                    onSaveAs { uri ->
+                        if (uri != null) {
+                            val saved = viewModel.saveImageToUri(
+                                context,
+                                uri,
+                                canvasSize.width,
+                                canvasSize.height
                             )
+                            scope.launch {
+                                snackbarHostState.showSnackbar(
+                                    if (saved) "Image saved successfully"
+                                    else "Save failed"
+                                )
+                            }
                         }
-                    } else {
-                        scope.launch {
-                            snackbarHostState.showSnackbar("No image to save")
-                        }
+                    }
+                },
+                onShare = {
+                    val editedBitmap = viewModel.createEditedBitmap(
+                        canvasSize.width,
+                        canvasSize.height
+                    )
+                    if (editedBitmap != null) {
+                        onShare(editedBitmap)
                     }
                 },
                 onPickImage = onPickImage
@@ -332,9 +333,6 @@ fun EditorScreen(
             onConfirm = { text ->
                 viewModel.addTextOverlay(text, textPosition)
                 showTextDialog = false
-                scope.launch {
-                    snackbarHostState.showSnackbar("Text added")
-                }
             },
             currentFontSize = editorState.currentFontSize,
             onFontSizeChanged = { viewModel.setFontSize(it) }

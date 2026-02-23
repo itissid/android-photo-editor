@@ -220,6 +220,90 @@ class PhotoEditorViewModel : ViewModel() {
     val canUndo: Boolean get() = _state.value.undoStack.isNotEmpty()
     val canRedo: Boolean get() = _state.value.redoStack.isNotEmpty()
 
+    /**
+     * Creates the final edited bitmap with all overlays applied.
+     */
+    fun createEditedBitmap(canvasWidth: Int, canvasHeight: Int): Bitmap? {
+        val bitmap = _imageBitmap.value ?: return null
+        val currentState = _state.value
+
+        val resultBitmap = Bitmap.createBitmap(canvasWidth, canvasHeight, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(resultBitmap)
+
+        // Draw the base image scaled to canvas
+        val srcRect = Rect(0, 0, bitmap.width, bitmap.height)
+        val dstRect = Rect(0, 0, canvasWidth, canvasHeight)
+        canvas.drawBitmap(bitmap, srcRect, dstRect, null)
+
+        // Draw paths
+        for (drawPath in currentState.drawPaths) {
+            val paint = Paint().apply {
+                color = drawPath.color.toArgb()
+                strokeWidth = drawPath.strokeWidth
+                style = Paint.Style.STROKE
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
+                isAntiAlias = true
+            }
+            if (drawPath.points.size >= 2) {
+                val path = Path()
+                path.moveTo(drawPath.points[0].x, drawPath.points[0].y)
+                for (i in 1 until drawPath.points.size) {
+                    path.lineTo(drawPath.points[i].x, drawPath.points[i].y)
+                }
+                canvas.drawPath(path, paint)
+            }
+        }
+
+        // Draw clone paths
+        for ((clonePath, sourceOff) in currentState.clonePaths) {
+            if (clonePath.points.isNotEmpty()) {
+                for (point in clonePath.points) {
+                    val srcX = (point.x + sourceOff.x).toInt().coerceIn(0, canvasWidth - 1)
+                    val srcY = (point.y + sourceOff.y).toInt().coerceIn(0, canvasHeight - 1)
+                    val scaledSrcX = (srcX.toFloat() / canvasWidth * bitmap.width).toInt().coerceIn(0, bitmap.width - 1)
+                    val scaledSrcY = (srcY.toFloat() / canvasHeight * bitmap.height).toInt().coerceIn(0, bitmap.height - 1)
+                    val sampledColor = bitmap.getPixel(scaledSrcX, scaledSrcY)
+                    val paint = Paint().apply {
+                        color = sampledColor
+                        style = Paint.Style.FILL
+                        isAntiAlias = true
+                    }
+                    canvas.drawCircle(point.x, point.y, clonePath.strokeWidth / 2, paint)
+                }
+            }
+        }
+
+        // Draw text overlays
+        for (textOverlay in currentState.textOverlays) {
+            val paint = Paint().apply {
+                color = textOverlay.color.toArgb()
+                textSize = textOverlay.fontSize * 3f
+                isAntiAlias = true
+                typeface = Typeface.DEFAULT_BOLD
+            }
+            canvas.drawText(textOverlay.text, textOverlay.position.x, textOverlay.position.y, paint)
+        }
+
+        return resultBitmap
+    }
+
+    /**
+     * Saves the edited image to a user-specified URI.
+     */
+    fun saveImageToUri(context: Context, uri: Uri, canvasWidth: Int, canvasHeight: Int): Boolean {
+        val resultBitmap = createEditedBitmap(canvasWidth, canvasHeight) ?: return false
+        return try {
+            context.contentResolver.openOutputStream(uri)?.use { outputStream ->
+                resultBitmap.compress(Bitmap.CompressFormat.PNG, 100, outputStream)
+            }
+            true
+        } catch (e: Exception) {
+            e.printStackTrace()
+            false
+        }
+    }
+
     fun saveImage(context: Context, canvasWidth: Int, canvasHeight: Int): Boolean {
         val bitmap = _imageBitmap.value ?: return false
         val currentState = _state.value
@@ -255,7 +339,7 @@ class PhotoEditorViewModel : ViewModel() {
 
         // Draw clone paths - sample from the original bitmap
         for ((clonePath, sourceOff) in currentState.clonePaths) {
-            if (clonePath.points.size >= 2) {
+            if (clonePath.points.isNotEmpty()) {
                 for (point in clonePath.points) {
                     val srcX = (point.x + sourceOff.x).toInt()
                         .coerceIn(0, canvasWidth - 1)
