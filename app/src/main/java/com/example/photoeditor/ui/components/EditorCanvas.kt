@@ -123,7 +123,11 @@ fun EditorCanvas(
                             },
                             onDrag = { change, _ ->
                                 change.consume()
-                                clonePoints = clonePoints + change.position
+                                // Interpolate points for smoother clone painting
+                                val lastPoint = clonePoints.lastOrNull() ?: change.position
+                                val newPoint = change.position
+                                val interpolated = interpolatePoints(lastPoint, newPoint, editorState.currentStrokeWidth / 3)
+                                clonePoints = clonePoints + interpolated
                             },
                             onDragEnd = {
                                 if (clonePoints.isNotEmpty()) {
@@ -352,4 +356,36 @@ fun EditorCanvas(
             drawLine(Color.Cyan, Offset(src.x, src.y - 20f), Offset(src.x, src.y + 20f), strokeWidth = 2f)
         }
     }
+}
+
+/**
+ * Interpolate points between two offsets for smooth clone painting.
+ * Creates intermediate points spaced by the given step distance.
+ */
+private fun interpolatePoints(start: Offset, end: Offset, step: Float): List<Offset> {
+    val dx = end.x - start.x
+    val dy = end.y - start.y
+    val distance = kotlin.math.sqrt(dx * dx + dy * dy)
+
+    if (distance < step) {
+        return listOf(end)
+    }
+
+    val steps = (distance / step).toInt()
+    val points = mutableListOf<Offset>()
+
+    for (i in 1..steps) {
+        val ratio = i.toFloat() / steps
+        points.add(Offset(
+            start.x + dx * ratio,
+            start.y + dy * ratio
+        ))
+    }
+
+    // Always include the end point
+    if (points.lastOrNull() != end) {
+        points.add(end)
+    }
+
+    return points
 }
